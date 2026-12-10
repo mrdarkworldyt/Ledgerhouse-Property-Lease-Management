@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ledgerhouse – Property & Lease Management</title>
+<meta name="claude:search" content="A property and lease management web app with demo data. Shows occupancy, rent collection, expiring leases, tenants, maintenance and cash flow, plus in-browser tenant default risk, lease renewal and rent forecast estimators. Resembles a landlord dashboard or property CRM.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#f4f5f1;--panel:#fff;--ink:#16252b;--mute:#62727a;--line:#dde2de;--side:#12303b;--side-ink:#cfdde1;--brass:#b8862b;--ok:#2f7d5b;--bad:#b5432f;--warn:#c78a1c;--vac:#e6e9e4;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e171b;--panel:#16232a;--ink:#e6edef;--mute:#8fa1a8;--line:#27383f;--side:#0a1215;--vac:#243238;--brass:#d6a54a;--ok:#4fb48a;--bad:#e0705a}}
+:root[data-theme="dark"]{--bg:#0e171b;--panel:#16232a;--ink:#e6edef;--mute:#8fa1a8;--line:#27383f;--side:#0a1215;--vac:#243238;--brass:#d6a54a;--ok:#4fb48a;--bad:#e0705a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;display:flex;min-height:100vh}
+nav{width:210px;background:var(--side);color:var(--side-ink);padding:20px 12px;position:sticky;top:0;height:100vh;flex:none}
+nav h1{font:600 22px Fraunces,Georgia,serif;color:#fff;margin:0 8px 18px}
+nav a{display:block;padding:8px 10px;border-radius:6px;color:inherit;text-decoration:none}
+nav a.on{background:rgba(255,255,255,.1);color:#fff;box-shadow:inset 3px 0 var(--brass)}
+nav a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+main{flex:1;min-width:0;padding:26px 30px 60px}
+h2{font:600 28px Fraunces,Georgia,serif;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.k{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.k b{display:block;font:600 26px Fraunces,Georgia,serif;font-variant-numeric:tabular-nums}
+.k span{color:var(--mute);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+.card h3{margin:0 0 10px;font-size:15px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:500;font-size:13px}
+.pill{padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid currentColor}
+.Low,.Active,.Completed{color:var(--ok)}.Medium,.Open,.Medium{color:var(--warn)}.High,.Urgent,.Expiring{color:var(--bad)}
+.units{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0 12px}
+.u{width:13px;height:13px;border-radius:2px;background:var(--ok)}.u.v{background:var(--vac)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:12px}
+label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px}
+input,select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+button{font:inherit;font-weight:500;padding:8px 14px;border:0;border-radius:6px;background:var(--side);color:#fff;cursor:pointer}
+button.alt{background:var(--brass);color:#16252b}
+.big{font:600 40px Fraunces,Georgia,serif}
+.bar{height:8px;background:var(--vac);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--brass)}
+svg{max-width:100%;height:auto;display:block}
+.note{color:var(--mute);font-size:13px}
+@media (max-width:760px){body{flex-direction:column}nav{width:100%;height:auto;position:static;display:flex;flex-wrap:wrap;gap:4px;padding:12px}nav h1{width:100%;margin-bottom:6px}main{padding:18px 14px 50px}}
+</style>
+</head>
+<body>
+<nav aria-label="Main"><h1>Ledgerhouse</h1><div id="links"></div></nav>
+<main id="app"></main>
+<script>
+const $=s=>document.querySelector(s);
+const money=n=>"$"+Math.round(n).toLocaleString("en-US");
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const R=(a,b)=>a+rnd()*(b-a);
+const today=new Date();
+const addDays=d=>{const x=new Date(today);x.setDate(x.getDate()+d);return x.toISOString().slice(0,10)};
+const OCC={"Engineer":-.3,"Teacher":-.1,"Healthcare":-.2,"Manager":-.2,"Self-employed":.35,"Freelancer":.5,"Retail":.3,"Student":.8};
+const occs=Object.keys(OCC);
+const names=["Maya Patel","Liam Chen","Olivia Brown","Noah Kim","Emma Garcia","Ethan Singh","Sophia Lee","Lucas Davis","Priya Nair","Daniel Wright","Chloe Martin","Omar Khan","Grace Hall","Kenji Sato","Elena Lopez","Rohan Shah","Hannah Young","Carlos Diaz","Nina Walker","Ivan Petrov"];
+function build(){
+  const P=[["Maple Residency","Apartment","Austin",24,1450],["Harbor View Towers","Apartment","Seattle",30,1900],["Cedar Park Townhomes","Townhouse","Denver",14,2300],["Summit Business Center","Office","Chicago",20,3400],["Riverside Retail Plaza","Retail","Portland",16,4300],["Old Town Lofts","Mixed-use","Boston",18,2700]]
+   .map((p,i)=>({id:i+1,name:p[0],type:p[1],city:p[2],units:p[3],rent:p[4]}));
+  const T=[],L=[];let id=0;
+  P.forEach(p=>{const occupied=Math.round(p.units*R(.86,1));
+    for(let u=1;u<=occupied;u++){id++;const rent=Math.round(p.rent*R(.92,1.12));
+      const t={id,name:names[id%20]+(id>20?" "+(id%7+1):""),age:Math.round(R(24,62)),income:Math.round(rent*12/R(.16,.5)/1000)*1000,occ:occs[Math.floor(rnd()*occs.length)],sat:+R(2,5).toFixed(1),late:+(rnd()*rnd()*.5).toFixed(2),pid:p.id};
+      T.push(t);L.push({id,pid:p.id,tid:id,unit:"U"+String(u).padStart(2,"0"),rent,end:addDays(Math.round(R(-20,420))),esc:[0,3,3,5][id%4],months:[12,12,24][id%3]});}});
+  const base=L.reduce((s,l)=>s+l.rent,0);
+  const M=Array.from({length:12},(_,i)=>{const d=new Date(today.getFullYear(),today.getMonth()-11+i,1);const rev=base*(.9+i*.01)*R(.96,1.03);return{m:d.toLocaleString("en",{month:"short"}),rev,exp:rev*R(.28,.34)}});
+  const W=[["Leaky tap","Plumbing","High","Open"],["Hallway light out","Electrical","Low","Open"],["AC not cooling","HVAC","Urgent","In progress"],["Lift inspection","Elevator","Medium","Scheduled"],["Pest treatment","Pest control","Medium","Completed"],["Door lock jammed","Structural","High","Completed"]]
+   .map((w,i)=>({id:i+1,title:w[0],cat:w[1],prio:w[2],status:w[3],pid:(i%6)+1,cost:Math.round(R(90,900))}));
+  return{P,T,L,M,W};
+}
+let DB=build();
+try{const s=localStorage.getItem("lh-extra");if(s){const x=JSON.parse(s);DB.P.push(...x.P||[]);DB.T.push(...x.T||[])}}catch(e){}
+const extra={P:[],T:[]};
+const save=()=>{try{localStorage.setItem("lh-extra",JSON.stringify(extra))}catch(e){}};
+const days=d=>Math.round((new Date(d)-today)/864e5);
+const pname=id=>(DB.P.find(p=>p.id==id)||{}).name;
+const sig=z=>1/(1+Math.exp(-z));
+const riskP=(age,inc,late,occ,rent)=>sig(-4.2+8*(rent/(inc/12))+(OCC[occ]||0)-.02*(age-40)+3*late);
+const riskC=p=>p<.2?"Low":p<.45?"Medium":"High";
+const renewP=(sat,m,inc,late)=>sig(-.3+.9*(sat-3.5)-.12*(inc-4)-2.5*late+(m>=24?.3:0));
+const table=(cols,rows)=>`<div class="scroll"><table><thead><tr>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${c[1](r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+const pill=v=>`<span class="pill ${v.replace(/ /g,"")}">${v}</span>`;
+const kpis=a=>`<div class="kpis">${a.map(x=>`<div class="k"><b>${x[1]}</b><span>${x[0]}</span></div>`).join("")}</div>`;
+function bars(vals,labels,color="var(--brass)"){const w=520,h=170,m=22,bw=w/vals.length,mx=Math.max(...vals)*1.1;
+ return `<svg viewBox="0 0 ${w} ${h+m}" role="img" aria-label="Bar chart">${vals.map((v,i)=>`<rect x="${i*bw+6}" y="${h-v/mx*h}" width="${bw-12}" height="${v/mx*h}" rx="2" fill="${color}"/><text x="${i*bw+bw/2}" y="${h+15}" text-anchor="middle" font-size="11" fill="var(--mute)">${labels[i]}</text>`).join("")}</svg>`}
+function line(hist,fut){const all=[...hist,...fut],w=520,h=190,mx=Math.max(...all)*1.08,mn=Math.min(...all)*.9,x=i=>i/(all.length-1)*(w-10)+5,y=v=>h-(v-mn)/(mx-mn)*h;
+ const path=(a,o)=>a.map((v,i)=>`${i?"L":"M"}${x(i+o)},${y(v)}`).join("");
+ return `<svg viewBox="0 0 ${w} ${h+8}" role="img" aria-label="Rent forecast"><path d="${path(hist,0)}" fill="none" stroke="var(--ink)" stroke-width="2"/><path d="${path([hist.at(-1),...fut],hist.length-1)}" fill="none" stroke="var(--brass)" stroke-width="2.5" stroke-dasharray="6 4"/></svg>`}
+
+const pages={
+Dashboard(){
+ const {P,L,M}=DB,units=P.reduce((s,p)=>s+p.units,0),rev=L.reduce((s,l)=>s+l.rent,0);
+ const exp=L.filter(l=>days(l.end)>=0&&days(l.end)<=90);
+ return `<h2>Dashboard</h2><p class="sub">Portfolio snapshot (demo data)</p>`+kpis([["Properties",P.length],["Active leases",L.length],["Occupancy",(L.length/units*100).toFixed(1)+"%"],["Monthly revenue",money(rev)],["Expiring in 90 days",exp.length],["Renewal rate","68%"]])+
+ `<div class="grid"><div class="card"><h3>Rent collected, last 12 months</h3>${bars(M.map(x=>x.rev),M.map(x=>x.m))}</div>
+ <div class="card"><h3>Units by property</h3>${P.map(p=>{const o=L.filter(l=>l.pid==p.id).length;return `<div><b>${p.name}</b> <span class="note">${o}/${p.units} occupied</span><div class="units" aria-hidden="true">${Array.from({length:p.units},(_,i)=>`<i class="u ${i<o?"":"v"}"></i>`).join("")}</div></div>`}).join("")}</div></div>
+ <div class="card"><h3>Property performance</h3>${table([["Property",p=>p.name],["Type",p=>p.type],["Occupancy",p=>{const o=DB.L.filter(l=>l.pid==p.id).length;return Math.round(o/p.units*100)+"%"}],["Monthly rent",p=>money(DB.L.filter(l=>l.pid==p.id).reduce((s,l)=>s+l.rent,0))]],P)}</div>`},
+Properties(){
+ return `<h2>Properties</h2><p class="sub">Search, add and review buildings</p><div class="row"><label>Search<input id="q" placeholder="Name or city"></label></div><div class="card" id="plist"></div>
+ <div class="card" style="margin-top:14px"><h3>Add a property</h3><div class="row"><label>Name<input id="pn"></label><label>City<input id="pc"></label><label>Type<select id="pt"><option>Apartment<option>Townhouse<option>Office<option>Retail<option>Industrial</select></label><label>Units<input id="pu" type="number" value="10" min="1"></label><label>Base rent<input id="pr" type="number" value="1500"></label><button id="padd">Add property</button></div></div>`},
+Tenants(){
+ return `<h2>Tenants</h2><p class="sub">Profiles with a default-risk score</p><div class="row"><label>Search<input id="q" placeholder="Name or occupation"></label></div><div class="card" id="tlist"></div>`},
+Leases(){
+ const r=[...DB.L].sort((a,b)=>days(a.end)-days(b.end)).slice(0,40);
+ return `<h2>Leases</h2><p class="sub">Soonest expiries first</p><div class="card">${table([["Property",l=>pname(l.pid)],["Unit",l=>l.unit],["Tenant",l=>(DB.T.find(t=>t.id==l.tid)||{}).name],["Rent",l=>money(l.rent)],["Escalation",l=>l.esc+"%"],["Ends",l=>l.end],["Days left",l=>days(l.end)],["Status",l=>pill(days(l.end)<0?"Expired":days(l.end)<=90?"Expiring":"Active")]],r)}</div>`},
+Maintenance(){
+ return `<h2>Maintenance</h2><p class="sub">Work orders and cost</p>`+kpis([["Open orders",DB.W.filter(w=>w.status!="Completed").length],["Urgent / high",DB.W.filter(w=>["Urgent","High"].includes(w.prio)).length],["Total cost",money(DB.W.reduce((s,w)=>s+w.cost,0))]])+
+ `<div class="card">${table([["#",w=>w.id],["Property",w=>pname(w.pid)],["Issue",w=>w.title],["Category",w=>w.cat],["Priority",w=>pill(w.prio)],["Status",w=>w.status],["Cost",w=>money(w.cost)]],DB.W)}</div>`},
+Finance(){
+ const M=DB.M,inc=M.reduce((s,m)=>s+m.rev,0),ex=M.reduce((s,m)=>s+m.exp,0);
+ return `<h2>Finance</h2><p class="sub">Last 12 months</p>`+kpis([["Income",money(inc)],["Expenses",money(ex)],["Net operating income",money(inc-ex)],["Margin",((inc-ex)/inc*100).toFixed(0)+"%"]])+
+ `<div class="grid"><div class="card"><h3>Net cash flow by month</h3>${bars(M.map(m=>m.rev-m.exp),M.map(m=>m.m),"var(--ok)")}</div><div class="card"><h3>Expenses by month</h3>${bars(M.map(m=>m.exp),M.map(m=>m.m),"var(--bad)")}</div></div>`},
+"ML Insights"(){
+ return `<h2>ML insights</h2><p class="sub">Browser estimators that mirror the Python models in the full app</p>
+ <div class="grid"><div class="card"><h3>Tenant default risk</h3><div class="row"><label>Age<input id="a" type="number" value="35"></label><label>Income<input id="i" type="number" value="60000"></label><label>Late payments %<input id="l" type="number" value="10"></label><label>Occupation<select id="o">${occs.map(o=>`<option>${o}`).join("")}</select></label><label>Monthly rent<input id="r" type="number" value="1800"></label><button id="go1">Estimate risk</button></div><div id="out1"></div></div>
+ <div class="card"><h3>Lease renewal</h3><div class="row"><label>Satisfaction (1–5)<input id="s" type="number" value="3.5" step=".5" min="1" max="5"></label><label>Term (months)<input id="m" type="number" value="12"></label><label>Rent increase %<input id="n" type="number" value="4"></label><label>Late payments %<input id="l2" type="number" value="10"></label><button id="go2">Estimate renewal</button></div><div id="out2"></div></div></div>
+ <div class="card"><h3>Rent forecast, next 6 months</h3>${(()=>{const y=DB.M.map(m=>m.rev),n=y.length,mx=(n-1)/2,my=y.reduce((a,b)=>a+b)/n;let sxy=0,sxx=0;y.forEach((v,i)=>{sxy+=(i-mx)*(v-my);sxx+=(i-mx)**2});const b=sxy/sxx,a=my-b*mx,f=Array.from({length:6},(_,k)=>a+b*(n+k));return line(y,f)+`<p class="note">Linear trend: roughly ${money(f[5])} per month by month six. The full app uses Prophet with seasonality and a backtest.</p>`})()}</div>`}
+};
+function wire(p){
+ if(p=="Properties"){const draw=()=>{const q=$("#q").value.toLowerCase();$("#plist").innerHTML=table([["Name",x=>x.name],["Type",x=>x.type],["City",x=>x.city],["Units",x=>x.units],["Occupancy",x=>{const o=DB.L.filter(l=>l.pid==x.id).length,v=Math.round(o/x.units*100);return `${v}% <div class="bar"><i style="width:${v}%"></i></div>`}]],DB.P.filter(x=>(x.name+x.city).toLowerCase().includes(q)))};
+  $("#q").oninput=draw;draw();
+  $("#padd").onclick=()=>{const n=$("#pn").value.trim();if(!n){$("#pn").focus();return}const o={id:DB.P.length+1,name:n,type:$("#pt").value,city:$("#pc").value||"—",units:+$("#pu").value,rent:+$("#pr").value};DB.P.push(o);extra.P.push(o);save();render("Properties")}}
+ if(p=="Tenants"){const draw=()=>{const q=$("#q").value.toLowerCase();const rows=DB.T.filter(t=>(t.name+t.occ).toLowerCase().includes(q)).slice(0,60).map(t=>{const l=DB.L.find(l=>l.tid==t.id);const pr=riskP(t.age,t.income,t.late,t.occ,l?l.rent:1500);return{...t,pr}});$("#tlist").innerHTML=table([["Name",t=>t.name],["Age",t=>t.age],["Occupation",t=>t.occ],["Income",t=>money(t.income)],["Satisfaction",t=>t.sat],["Property",t=>pname(t.pid)],["Default risk",t=>`${pill(riskC(t.pr))} ${(t.pr*100).toFixed(0)}%`]],rows)};$("#q").oninput=draw;draw()}
+ if(p=="ML Insights"){
+  $("#go1").onclick=()=>{const pr=riskP(+$("#a").value,+$("#i").value,+$("#l").value/100,$("#o").value,+$("#r").value);$("#out1").innerHTML=`<div class="big">${(pr*100).toFixed(1)}%</div>${pill(riskC(pr))} default probability`};
+  $("#go2").onclick=()=>{const pr=renewP(+$("#s").value,+$("#m").value,+$("#n").value,+$("#l2").value/100);$("#out2").innerHTML=`<div class="big">${(pr*100).toFixed(1)}%</div>chance the tenant renews<div class="bar"><i style="width:${pr*100}%"></i></div>`}}
+}
+function render(p){document.querySelectorAll("#links a").forEach(a=>a.classList.toggle("on",a.dataset.p==p));$("#app").innerHTML=pages[p]();wire(p);scrollTo(0,0)}
+$("#links").innerHTML=Object.keys(pages).map(p=>`<a href="#${p.replace(" ","-")}" data-p="${p}">${p}</a>`).join("");
+const go=()=>{const h=decodeURIComponent(location.hash.slice(1)).replace("-"," ");render(pages[h]?h:"Dashboard")};
+addEventListener("hashchange",go);go();
+</script>
+</body>
+</html>
